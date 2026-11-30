@@ -18,6 +18,8 @@ import ru.practicum.shareit.user.UserRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +28,8 @@ public class ItemServiceImpl implements ItemService {
     private final UserRepository userRepository;
     private final BookingRepository bookingRepository;
     private final CommentRepository commentRepository;
+
+    private record LastNext(Booking last, Booking next) {}
 
     @Override
     @Transactional
@@ -68,20 +72,36 @@ public class ItemServiceImpl implements ItemService {
 
     @Override
     public List<ItemDto> getAllByOwner(Long ownerId) {
-        return itemRepository.findByOwnerId(ownerId).stream()
-                .map(item -> {
-                    List<CommentDto> comments = commentRepository
-                            .findAllByItemIdOrderByCreatedDesc(item.getId())
-                            .stream()
-                            .map(CommentMapper::toDto)
-                            .toList();
+        List<Item> items = itemRepository.findByOwnerId(ownerId);
+        if (items.isEmpty()) {
+            return List.of();
+        }
 
-                    Booking[] lastNext = findLastAndNext(item.getId());
+        List<Long> itemIds = items.stream().map(Item::getId).toList();
+
+        Map<Long, List<CommentDto>> commentsByItem = commentRepository
+                .findAllByItemIdInOrderByCreatedDesc(itemIds).stream()
+                .collect(Collectors.groupingBy(
+                        c -> c.getItem().getId(),
+                        Collectors.mapping(CommentMapper::toDto, Collectors.toList())
+                ));
+
+        Map<Long, List<Booking>> bookingsByItem = bookingRepository
+                .findAllApprovedByOwnerId(ownerId).stream()
+                .collect(Collectors.groupingBy(b -> b.getItem().getId()));
+
+        LocalDateTime now = LocalDateTime.now();
+
+        return items.stream()
+                .map(item -> {
+                    List<Booking> approved = bookingsByItem.getOrDefault(item.getId(), List.of());
+                    LastNext ln = pickLastNext(approved, now);
+
                     return ItemMapper.toDto(
                             item,
-                            lastNext[0] != null ? BookingMapper.toDto(lastNext[0]) : null,
-                            lastNext[1] != null ? BookingMapper.toDto(lastNext[1]) : null,
-                            comments
+                            BookingMapper.toDtoOrNull(ln.last()),
+                            BookingMapper.toDtoOrNull(ln.next()),
+                            commentsByItem.getOrDefault(item.getId(), List.of())
                     );
                 })
                 .toList();
@@ -102,6 +122,7 @@ public class ItemServiceImpl implements ItemService {
         Item item = itemRepository.findById(itemId)
                 .orElseThrow(() -> new NotFoundException("Вещь не найдена"));
 
+
         List<CommentDto> comments = commentRepository
                 .findAllByItemIdOrderByCreatedDesc(itemId)
                 .stream()
@@ -113,11 +134,17 @@ public class ItemServiceImpl implements ItemService {
             return ItemMapper.toDto(item, null, null, comments);
         }
 
-        Booking[] lastNext = findLastAndNext(itemId);
+
+        List<Booking> approved = bookingRepository
+                .findAllByItemIdAndStatusOrderByStartAsc(itemId, BookingStatus.APPROVED);
+
+
+        LastNext ln = pickLastNext(approved, LocalDateTime.now());
+
         return ItemMapper.toDto(
                 item,
-                lastNext[0] != null ? BookingMapper.toDto(lastNext[0]) : null,
-                lastNext[1] != null ? BookingMapper.toDto(lastNext[1]) : null,
+                BookingMapper.toDtoOrNull(ln.last()),
+                BookingMapper.toDtoOrNull(ln.next()),
                 comments
         );
     }
@@ -148,28 +175,18 @@ public class ItemServiceImpl implements ItemService {
         return CommentMapper.toDto(commentRepository.save(comment));
     }
 
-    private Booking[] findLastAndNext(Long itemId) {
-        List<Booking> approved = bookingRepository
-                .findAllByItemIdAndStatusOrderByStartAsc(itemId, BookingStatus.APPROVED);
-
-        LocalDateTime now = LocalDateTime.now();
-
+    private LastNext pickLastNext(List<Booking> approvedSortedByStartAsc, LocalDateTime now) {
         Booking last = null;
-        for (int i = approved.size() - 1; i >= 0; i--) {
-            if (!approved.get(i).getStart().isAfter(now)) {
-                last = approved.get(i);
+        for (int i = approvedSortedByStartAsc.size() - 1; i >= 0; i--) {
+            if (!approvedSortedByStartAsc.get(i).getStart().isAfter(now)) {
+                last = approvedSortedByStartAsc.get(i);
                 break;
             }
         }
-
-        Booking next = null;
-        for (Booking b : approved) {
-            if (b.getStart().isAfter(now)) {
-                next = b;
-                break;
-            }
-        }
-
-        return new Booking[]{last, next};
+        Booking next = approvedSortedByStartAsc.stream()
+                .filter(b -> b.getStart().isAfter(now))
+                .findFirst()
+                .orElse(null);
+        return new LastNext(last, next);
     }
 }

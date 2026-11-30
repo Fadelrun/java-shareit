@@ -18,4 +18,8 @@ public final class BookingMapper {
 
         return dto;
     }
+
+    public static BookingDto toDtoOrNull(Booking booking) {
+        return booking == null ? null : toDto(booking);
+    }
 }

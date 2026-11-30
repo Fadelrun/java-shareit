@@ -14,6 +14,12 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query("SELECT b FROM Booking b WHERE b.item.owner.id = :ownerId ORDER BY b.start DESC")
     List<Booking> findAllByOwnerId(@Param("ownerId") Long ownerId);
 
+    @Query("SELECT b FROM Booking b " +
+            "WHERE b.item.owner.id = :ownerId " +
+            "AND b.status = 'APPROVED' " +
+            "ORDER BY b.item.id ASC, b.start ASC")
+    List<Booking> findAllApprovedByOwnerId(@Param("ownerId") Long ownerId);
+
     @Query("SELECT COUNT(b) > 0 FROM Booking b " +
             "WHERE b.item.id = :itemId " +
             "AND b.status IN ('WAITING', 'APPROVED') " +
