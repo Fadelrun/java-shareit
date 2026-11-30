@@ -3,8 +3,8 @@ package ru.practicum.shareit.booking;
 import ru.practicum.shareit.booking.dto.BookingDto;
 
 public final class BookingMapper {
-    private BookingMapper() {}
-
+    private BookingMapper() {
+    }
 
     public static BookingDto toDto(Booking booking) {
         BookingDto dto = new BookingDto();

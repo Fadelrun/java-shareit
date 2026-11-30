@@ -9,7 +9,9 @@ import java.util.List;
 
 
 public class ItemMapper {
-    private ItemMapper() {}
+    private ItemMapper() {
+    }
+
     public static ItemDto toDto(Item item) {
         ItemDto dto = new ItemDto();
         dto.setId(item.getId());
