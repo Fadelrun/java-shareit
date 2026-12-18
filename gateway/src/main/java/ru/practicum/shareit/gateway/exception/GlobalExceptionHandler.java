@@ -73,11 +73,4 @@ public class GlobalExceptionHandler {
                 .status(ex.getStatusCode())
                 .body(Map.of("error", ex.getResponseBodyAsString()));
     }
-
-    @ExceptionHandler(Exception.class)
-    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
-    public Map<String, String> handleUnexpected(Exception ex) {
-        log.error("Необработанная ошибка запроса", ex);
-        return Map.of("error", "Внутренняя ошибка сервера");
-    }
 }
