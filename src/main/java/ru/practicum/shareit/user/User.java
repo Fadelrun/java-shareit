@@ -1,29 +1,21 @@
 package ru.practicum.shareit.user;
 
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 
-/**
- * TODO Sprint add-controllers.
- */
-
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
+@Setter
+@Getter
+@Entity
+@Table(name = "users")
 public class User {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotBlank(message = "Имя не может быть пустым")
+    @Column(nullable = false)
     private String name;
 
-    @NotNull(message = "Email обязателен")
-    @Email(message = "Некорректный формат email")
-    @NotBlank(message = "Email не может быть пустым")
+    @Column(nullable = false, unique = true, length = 512)
     private String email;
 }

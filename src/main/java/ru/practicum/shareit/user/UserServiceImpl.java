@@ -41,7 +41,7 @@ public class UserServiceImpl implements UserService {
             existing.setEmail(dto.getEmail());
         }
 
-        return UserMapper.toUserDto(repository.update(existing));
+        return UserMapper.toUserDto(repository.save(existing));
     }
 
     @Override
