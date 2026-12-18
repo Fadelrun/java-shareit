@@ -3,6 +3,7 @@ package ru.practicum.shareit.item;
 import jakarta.validation.ValidationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -12,6 +13,8 @@ import ru.practicum.shareit.exception.NotFoundException;
 import ru.practicum.shareit.item.dto.CommentDto;
 import ru.practicum.shareit.item.dto.ItemDto;
 import ru.practicum.shareit.item.model.Item;
+import ru.practicum.shareit.request.ItemRequest;
+import ru.practicum.shareit.request.ItemRequestRepository;
 import ru.practicum.shareit.user.User;
 import ru.practicum.shareit.user.UserRepository;
 
@@ -20,6 +23,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,6 +33,7 @@ class ItemServiceImplTest {
     @Mock
     private BookingRepository bookingRepository;
     @Mock private CommentRepository commentRepository;
+    @Mock private ItemRequestRepository requestRepository;
 
     @InjectMocks
     private ItemServiceImpl itemService;
@@ -193,5 +198,76 @@ class ItemServiceImplTest {
         when(itemRepository.findById(999L)).thenReturn(Optional.empty());
         assertThrows(NotFoundException.class,
                 () -> itemService.addComment(1L, 999L, new CommentDto()));
+    }
+
+    @Test
+    void create_shouldCreateItemWithExistingRequest() {
+        User owner = user(1L);
+        ItemRequest request = new ItemRequest();
+        request.setId(10L);
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(owner));
+        when(requestRepository.findById(10L)).thenReturn(Optional.of(request));
+        when(itemRepository.save(any())).thenAnswer(inv -> {
+            Item i = inv.getArgument(0);
+            i.setId(5L);
+            return i;
+        });
+
+        ItemDto dto = new ItemDto();
+        dto.setName("Дрель");
+        dto.setDescription("Мощная");
+        dto.setAvailable(true);
+        dto.setRequestId(10L);
+
+        ItemDto result = itemService.create(1L, dto);
+
+        assertEquals("Дрель", result.getName());
+
+        ArgumentCaptor<Item> savedItem = ArgumentCaptor.forClass(Item.class);
+        verify(itemRepository).save(savedItem.capture());
+        assertSame(request, savedItem.getValue().getRequest());
+    }
+
+    @Test
+    void create_shouldThrowNotFound_whenRequestNotFound() {
+        User owner = user(1L);
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(owner));
+        when(requestRepository.findById(999L)).thenReturn(Optional.empty());
+
+        ItemDto dto = new ItemDto();
+        dto.setName("Дрель");
+        dto.setDescription("Мощная");
+        dto.setAvailable(true);
+        dto.setRequestId(999L);
+
+        assertThrows(NotFoundException.class, () -> itemService.create(1L, dto));
+    }
+
+    @Test
+    void getAllByOwner_shouldReturnEmpty_whenNoItems() {
+        when(itemRepository.findByOwnerId(1L)).thenReturn(List.of());
+
+        List<ItemDto> result = itemService.getAllByOwner(1L);
+
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void getById_shouldNotReturnBookings_forStranger() {
+        Item item = new Item();
+        item.setId(5L);
+        item.setOwner(user(1L));
+
+        when(itemRepository.findById(5L)).thenReturn(Optional.of(item));
+        when(commentRepository.findAllByItemIdOrderByCreatedDesc(5L)).thenReturn(List.of());
+
+        ItemDto result = itemService.getById(5L, 999L);
+
+        assertNotNull(result);
+        assertNull(result.getLastBooking());
+        assertNull(result.getNextBooking());
+        assertNotNull(result.getComments());
     }
 }

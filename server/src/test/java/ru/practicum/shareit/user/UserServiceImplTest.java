@@ -95,4 +95,22 @@ class UserServiceImplTest {
         when(userRepository.findAll()).thenReturn(List.of(new User(), new User()));
         assertEquals(2, userService.getAll().size());
     }
+
+    @Test
+    void delete_shouldDeleteUser_whenExists() {
+        when(userRepository.findById(1L)).thenReturn(Optional.of(new User()));
+        doNothing().when(userRepository).deleteById(1L);
+
+        userService.delete(1L);
+
+        verify(userRepository).deleteById(1L);
+    }
+
+    @Test
+    void delete_shouldThrowNotFound_whenUserNotFound() {
+        when(userRepository.findById(999L)).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class, () -> userService.delete(999L));
+        verify(userRepository, never()).deleteById(999L);
+    }
 }

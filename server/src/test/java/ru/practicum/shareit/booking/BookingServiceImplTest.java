@@ -51,6 +51,17 @@ class BookingServiceImplTest {
         return i;
     }
 
+    private Booking booking(long id, BookingStatus status, LocalDateTime start, LocalDateTime end) {
+        Booking booking = new Booking();
+        booking.setId(id);
+        booking.setStatus(status);
+        booking.setStart(start);
+        booking.setEnd(end);
+        booking.setItem(item(5L, user(2L), true));
+        booking.setBooker(user(1L));
+        return booking;
+    }
+
     @Test
     void create_shouldCreateBooking() {
         User booker = user(1L);
@@ -280,5 +291,64 @@ class BookingServiceImplTest {
 
         List<BookingDto> result = bookingService.getAllByOwner(2L, BookingState.ALL);
         assertEquals(1, result.size());
+    }
+
+    @Test
+    void getAllByBooker_shouldFilterFuture() {
+        LocalDateTime now = LocalDateTime.now();
+
+        Booking future = booking(10L, BookingStatus.APPROVED, now.plusDays(2), now.plusDays(3));
+        Booking current = booking(20L, BookingStatus.APPROVED, now.minusDays(1), now.plusDays(1));
+
+        when(bookingRepository.findAllByBookerId(1L)).thenReturn(List.of(future, current));
+
+        List<BookingDto> result = bookingService.getAllByBooker(1L, BookingState.FUTURE);
+
+        assertEquals(1, result.size());
+        assertEquals(future.getId(), result.get(0).getId());
+    }
+
+    @Test
+    void getAllByBooker_shouldFilterPast() {
+        LocalDateTime now = LocalDateTime.now();
+
+        Booking past = booking(10L, BookingStatus.APPROVED, now.minusDays(3), now.minusDays(2));
+        Booking future = booking(20L, BookingStatus.APPROVED, now.plusDays(1), now.plusDays(2));
+
+        when(bookingRepository.findAllByBookerId(1L)).thenReturn(List.of(past, future));
+
+        List<BookingDto> result = bookingService.getAllByBooker(1L, BookingState.PAST);
+
+        assertEquals(1, result.size());
+        assertEquals(past.getId(), result.get(0).getId());
+    }
+
+    @Test
+    void getAllByBooker_shouldFilterCurrent() {
+        LocalDateTime now = LocalDateTime.now();
+
+        Booking current = booking(10L, BookingStatus.APPROVED, now.minusDays(1), now.plusDays(1));
+        Booking waitingCurrent = booking(20L, BookingStatus.WAITING, now.minusDays(1), now.plusDays(1));
+
+        when(bookingRepository.findAllByBookerId(1L)).thenReturn(List.of(current, waitingCurrent));
+
+        List<BookingDto> result = bookingService.getAllByBooker(1L, BookingState.CURRENT);
+
+        assertEquals(1, result.size());
+        assertEquals(BookingStatus.APPROVED, result.get(0).getStatus());
+    }
+
+    @Test
+    void getAllByBooker_shouldFilterRejected() {
+        LocalDateTime now = LocalDateTime.now();
+        Booking rejected = booking(10L, BookingStatus.REJECTED, now.plusDays(1), now.plusDays(2));
+        Booking approved = booking(20L, BookingStatus.APPROVED, now.plusDays(1), now.plusDays(2));
+
+        when(bookingRepository.findAllByBookerId(1L)).thenReturn(List.of(rejected, approved));
+
+        List<BookingDto> result = bookingService.getAllByBooker(1L, BookingState.REJECTED);
+
+        assertEquals(1, result.size());
+        assertEquals(BookingStatus.REJECTED, result.get(0).getStatus());
     }
 }
